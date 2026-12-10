@@ -1,6 +1,9 @@
 name: DownBot
 
 on:
+  push:
+    # Cada cambio en main reinicia el bot con el código nuevo.
+    branches: [main]
   schedule:
     # Cada 6 horas. Cada ejecución mantiene el bot activo ~5,5 h.
     - cron: "0 */6 * * *"
@@ -15,9 +18,11 @@ permissions:
   contents: read
 
 # Evita que dos ejecuciones usen la cuenta a la vez.
+# En un push, la ejecución nueva cancela la anterior para cargar el código nuevo.
+# En cron o manual, espera a que termine la ejecución activa.
 concurrency:
   group: downbot-serve
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   serve:
