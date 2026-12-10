@@ -31,6 +31,7 @@ jobs:
     env:
       # Carpeta de configuración de deltabot-cli (aquí van las cuentas).
       # Está dentro del workspace para poder guardarla en caché.
+      # Nota: --config-dir debe ir DESPUÉS del subcomando; antes lo ignora argparse.
       CONFIG_DIR: ${{ github.workspace }}/.state/config
 
     steps:
@@ -51,6 +52,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requeriments.txt
+          # Fija las versiones aunque requeriments.txt sea una copia antigua.
+          # Sin esto, pip instala deltabot-cli 9.x y deltachat2 2.x, que no tienen CoreEvent.
+          pip install "deltachat2==0.10.0" "deltabot-cli==8.1.2"
+          pip show deltachat2 deltabot-cli | grep -E "^(Name|Version)"
+          python -c "from deltachat2 import CoreEvent; print('CoreEvent OK')"
 
       - name: Restaurar estado de la cuenta
         uses: actions/cache/restore@v4
@@ -69,7 +75,7 @@ jobs:
           if [ -f .state/initialized ]; then
             echo "La cuenta ya estaba inicializada."
           else
-            python downbotcli.py --config-dir "$CONFIG_DIR" init "$DELTACHAT_EMAIL" "$DELTACHAT_PASSWORD"
+            python downbotcli.py init --config-dir "$CONFIG_DIR" "$DELTACHAT_EMAIL" "$DELTACHAT_PASSWORD"
             touch .state/initialized
           fi
 
@@ -77,7 +83,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.show_qr }}
         run: |
           echo "=== Enlace de invitación. Cualquiera que pueda leer este log puede usarlo para agregar el bot. ==="
-          python downbotcli.py --config-dir "$CONFIG_DIR" link
+          python downbotcli.py link --config-dir "$CONFIG_DIR"
           echo "=== Fin del enlace. Borra este run si el repositorio es público. ==="
 
       - name: Ejecutar el bot
@@ -85,7 +91,7 @@ jobs:
           # Tras 330 min se envía SIGINT para cerrar limpiamente
           # antes del límite del job. Si no termina, se fuerza a los 2 min.
           set +e
-          timeout --signal=INT --kill-after=2m 330m python downbotcli.py --config-dir "$CONFIG_DIR" serve
+          timeout --signal=INT --kill-after=2m 330m python downbotcli.py serve --config-dir "$CONFIG_DIR"
           code=$?
           set -e
           # 124 = tiempo agotado (esperado), 130 = interrumpido (esperado)
